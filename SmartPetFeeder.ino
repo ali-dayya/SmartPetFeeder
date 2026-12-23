@@ -1,6 +1,7 @@
 #include "thingProperties.h"
 #include <ESP32Servo.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 
 // ===== Telegram =====
 String botToken = SECRET_BOT_TOKEN;
@@ -21,6 +22,13 @@ const int redPin = 18;
 const int greenPin = 19;
 const int bluePin = 23;
 const int waterSensorPin = 34;
+
+// ===== Water sensor calibration =====
+// Raw analogRead() values for an empty and a full bowl.
+// To calibrate: open the Serial Monitor, note the "Water raw" value
+// with the bowl empty and then full, and put those numbers here.
+const int WATER_RAW_EMPTY = 0;
+const int WATER_RAW_FULL  = 2000;
 
 // ===== Timing =====
 const float EMPTY_DISTANCE = 15.0;
@@ -65,7 +73,9 @@ void setup() {
   pinMode(waterSensorPin, INPUT);
 
   foodLevel = getStableFoodLevel();
-  timerSeconds = 10;
+  // Safe default: 1 hour. The dashboard slider overrides this once the
+  // cloud syncs, so the feeder never fires seconds after power-on.
+  timerSeconds = 3600;
   startTime = millis();
   updateLED();
 
@@ -87,9 +97,9 @@ void loop() {
   if (millis() - lastWaterCheck >= WATER_CHECK_INTERVAL) {
     lastWaterCheck = millis();
     int rawValue = analogRead(waterSensorPin);
-    waterLevel = map(rawValue, 0, 4095, 0, 100);
+    waterLevel = map(rawValue, WATER_RAW_EMPTY, WATER_RAW_FULL, 0, 100);
     waterLevel = constrain(waterLevel, 0, 100);
-    Serial.println("Water Level: " + String(waterLevel) + "%");
+    Serial.println("Water raw: " + String(rawValue) + "  Water Level: " + String(waterLevel) + "%");
 
     if (waterLevel < 20 && !waterAlertSent) {
       sendTelegramMessage("Your pet water bowl is almost empty!");
@@ -148,14 +158,38 @@ void onTimerSecondsChange() {
 }
 
 // =========================================================
+// Percent-encode text so spaces and symbols are valid inside a URL.
+String urlEncode(const String &text) {
+  const char *hex = "0123456789ABCDEF";
+  String encoded = "";
+  for (unsigned int i = 0; i < text.length(); i++) {
+    char c = text.charAt(i);
+    if (isalnum((unsigned char)c) || c == '-' || c == '_' || c == '.' || c == '~') {
+      encoded += c;
+    } else {
+      encoded += '%';
+      encoded += hex[((unsigned char)c >> 4) & 0x0F];
+      encoded += hex[(unsigned char)c & 0x0F];
+    }
+  }
+  return encoded;
+}
+
 void sendTelegramMessage(String text) {
-  if (WiFi.status() == WL_CONNECTED) {
-    HTTPClient http;
-    String url = "https://api.telegram.org/bot" + botToken +
-                 "/sendMessage?chat_id=" + chatID +
-                 "&text=" + text;
-    http.begin(url);
-    http.GET();
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  WiFiClientSecure client;
+  client.setInsecure();  // Skips certificate check; fine for a hobby project.
+
+  HTTPClient http;
+  String url = "https://api.telegram.org/bot" + botToken +
+               "/sendMessage?chat_id=" + chatID +
+               "&text=" + urlEncode(text);
+  if (http.begin(client, url)) {
+    int code = http.GET();
+    if (code != 200) {
+      Serial.println("Telegram send failed, HTTP code: " + String(code));
+    }
     http.end();
   }
 }

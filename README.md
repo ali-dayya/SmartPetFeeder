@@ -4,6 +4,36 @@ An automated pet feeder built on ESP32 and Arduino IoT Cloud. It feeds your pet 
 
 ---
 
+## Photos
+
+> Add your build photos here, for example:
+>
+> `![Smart Pet Feeder](images/feeder.jpg)`
+>
+> Put image files in an `images/` folder. A short demo video link works well too.
+
+---
+
+## Wiring Diagram
+
+```mermaid
+flowchart LR
+    ESP[ESP32]
+    ESP -- GPIO 13 --> SERVO[Servo motor<br/>food gate]
+    ESP -- GPIO 26 TRIG --> US[Ultrasonic sensor<br/>HC-SR04]
+    US -- GPIO 27 ECHO --> ESP
+    BTN[Push button] -- GPIO 4 --> ESP
+    ESP -- GPIO 5 --> BUZ[Buzzer]
+    ESP -- GPIO 18 / 19 / 23 --> LED[RGB LED]
+    WATER[Water level sensor] -- GPIO 34 --> ESP
+    ESP <-. Wi-Fi .-> CLOUD[Arduino IoT Cloud<br/>dashboard]
+    ESP -. HTTPS .-> TG[Telegram bot]
+```
+
+The button uses the ESP32's internal pull-up, so wire it between GPIO 4 and GND.
+
+---
+
 ## Hardware Connections
 
 | Component | ESP32 Pin | Role |
@@ -69,7 +99,7 @@ void onFeedNowChange() {
 2. Ultrasonic sensor reads food level every 2 seconds and updates the dashboard gauge.
 3. A countdown timer auto-feeds when it reaches zero. Servo opens, buzzer beeps, Telegram notification sent, timer resets.
 4. Manual feed triggers from the physical button or the dashboard switch. Servo opens and buzzer beeps.
-5. Dashboard slider sets the feed interval from 5 seconds up to 24 hours.
+5. Dashboard slider sets the feed interval from 5 seconds up to 24 hours. On power-up the interval defaults to 1 hour until the dashboard value syncs.
 6. RGB LED updates color based on current food level continuously.
 
 ---
@@ -87,6 +117,7 @@ void onFeedNowChange() {
 1. Copy `arduino_secrets.example.h` to `arduino_secrets.h`.
 2. Fill in your Wi-Fi, Arduino IoT Cloud and Telegram values.
 3. Open `SmartPetFeeder.ino` in the Arduino IDE and upload to the ESP32.
+4. Calibrate the water sensor: open the Serial Monitor at 115200 baud, note the `Water raw` value with the bowl empty and then full, and set `WATER_RAW_EMPTY` and `WATER_RAW_FULL` in `SmartPetFeeder.ino`.
 
 `arduino_secrets.h` is listed in `.gitignore`, so your credentials stay local.
 
@@ -95,3 +126,19 @@ void onFeedNowChange() {
 ## Security Note
 
 Never share or commit these values: Wi-Fi password, Arduino device key, Telegram bot token, Telegram chat ID. If any were already shared, regenerate the device key and bot token immediately.
+
+---
+
+## Future Improvements
+
+- Feeding schedule by time of day instead of a countdown
+- Weight sensor (load cell) to measure exact portion size
+- Feeding history log on the dashboard
+- Low food Telegram alert, like the existing water alert
+- 3D-printed enclosure
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).
